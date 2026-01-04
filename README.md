@@ -42,14 +42,58 @@ This will:
 
 ## Installation
 
-Place the utility scripts in your PATH:
+### Prerequisites
 
-| Script | Location |
-|--------|----------|
-| `sclaude` | `~/.local/bin/sclaude` |
-| `agent` | `~/.local/bin/agent` |
+- [Docker](https://docs.docker.com/get-docker/) installed and running
+- Git
+- Bash shell
 
-Both scripts should be executable (`chmod +x`).
+### Quick Install
+
+Clone the repository and run the install script:
+
+```bash
+git clone https://github.com/your-username/agent-container.git
+cd agent-container
+./install.sh
+```
+
+The install script will:
+1. Build the `claude-sandbox` Docker image
+2. Copy `sclaude` and `agent` to `~/.local/bin/`
+3. Make the scripts executable
+
+### Manual Installation
+
+If you prefer to install manually:
+
+```bash
+# Build the Docker image
+docker build -t claude-sandbox .
+
+# Copy scripts to your PATH
+cp sclaude agent ~/.local/bin/
+chmod +x ~/.local/bin/sclaude ~/.local/bin/agent
+```
+
+### First Run
+
+On first run, you'll need to authenticate:
+
+```bash
+sclaude
+# Inside the container, type: /login
+# Follow the prompts to authenticate
+# Credentials are saved for future sessions
+```
+
+### Custom Install Location
+
+To install to a different directory:
+
+```bash
+INSTALL_DIR=/usr/local/bin ./install.sh
+```
 
 ## Configuration
 
