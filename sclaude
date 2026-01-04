@@ -1,0 +1,13 @@
+#!/bin/bash
+set -e
+
+echo "Starting sandboxed Claude Code session"
+
+# Use a named volume for Claude credentials (persists across runs)
+# Run '/login' once inside the container to authenticate
+docker run -it --rm \
+    -v claude-credentials:/home/claude/.claude \
+    -v claude-config:/home/claude/.config/claude \
+    -v "$PWD":/workspace \
+    claude-sandbox \
+    "claude --dangerously-skip-permissions"

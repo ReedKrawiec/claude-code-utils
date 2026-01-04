@@ -16,17 +16,24 @@ sclaude
 ### `agent`
 **Location:** `/Users/sprd/.local/bin/agent`
 
-Prompt-driven agent mode using git worktrees for isolation. Creates a new branch and worktree, runs Claude with the prompt, then commits results.
+Interactive Claude Code session using git worktrees for isolation. Creates a new branch and worktree, opens the TUI, then commits results.
 
 ```bash
-agent "<prompt>"
+agent [branch-name]
 ```
 
-**Example:**
+**Examples:**
 ```bash
-agent "Fix the login bug"
-# Creates branch: agent/fix-the-login-bug
-# Worktree: /tmp/agent-worktrees/<repo>/agent/fix-the-login-bug
+agent
+# Creates branch: agent/session-2026-01-04-143022
+# Worktree: /tmp/agent-worktrees/<repo>/agent/session-2026-01-04-143022
+
+agent fix-login
+# Creates branch: agent/fix-login
+# Worktree: /tmp/agent-worktrees/<repo>/agent/fix-login
+
+agent fix-login  # run again
+# Resumes existing worktree if present, or uses existing branch
 ```
 
 **Environment variables:**
@@ -47,19 +54,19 @@ docker build -t claude-sandbox .
 
 ## Volume Mounts
 
-Both utilities mount:
-- `~/.claude` → `/home/claude/.claude` (settings, history, plugins)
-- `~/.config/claude` → `/home/claude/.config/claude`
+Both utilities use Docker named volumes for credential persistence:
+- `claude-credentials` → `/home/claude/.claude` (settings, history, credentials)
+- `claude-config` → `/home/claude/.config/claude`
 - Working directory → `/workspace`
 
-**Note:** Auth credentials are stored in `~/.claude.json` which also needs to be mounted as `/home/claude/.claude.json` for authentication to work.
+**First run:** You'll need to login once using `/login` inside the container. Credentials persist in the named volumes across container restarts.
 
 ## Workflow
 
 **sclaude:** Work interactively, changes commit to current branch.
 
 **agent:**
-1. Creates git worktree from current HEAD
-2. Runs Claude with prompt in container
-3. Commits changes to the worktree branch
+1. Creates git worktree from current HEAD (or resumes existing)
+2. Opens Claude TUI in container
+3. Commits changes to the worktree branch on exit
 4. Provides commands to review, merge, or clean up
