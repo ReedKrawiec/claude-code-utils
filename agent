@@ -16,7 +16,8 @@ fi
 
 # Use provided branch name or generate from timestamp
 if [ -n "$1" ]; then
-    BRANCH_NAME="agent/$1"
+    # Convert spaces to dashes for valid branch names
+    BRANCH_NAME="agent/${1// /-}"
 else
     BRANCH_NAME="agent/session-$(date +%Y-%m-%d-%H%M%S)"
 fi
