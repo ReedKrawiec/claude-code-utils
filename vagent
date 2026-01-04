@@ -1,0 +1,92 @@
+#!/bin/bash
+set -e
+
+# Ensure we're in a git repo
+if ! git rev-parse --git-dir > /dev/null 2>&1; then
+    echo "Error: not in a git repository"
+    exit 1
+fi
+
+# Ensure repo has at least one commit (worktrees require this)
+if ! git rev-parse HEAD > /dev/null 2>&1; then
+    echo "Error: repository has no commits yet"
+    echo "Please make an initial commit first: git commit --allow-empty -m 'Initial commit'"
+    exit 1
+fi
+
+# Use provided branch name or generate from timestamp
+if [ -n "$1" ]; then
+    # Convert spaces to dashes for valid branch names
+    BRANCH_NAME="vagent/${1// /-}"
+else
+    BRANCH_NAME="vagent/session-$(date +%Y-%m-%d-%H%M%S)"
+fi
+
+# Create worktree directory
+WORKTREE_BASE="${AGENT_WORKTREE_DIR:-/tmp/agent-worktrees}"
+REPO_NAME=$(basename "$(git rev-parse --show-toplevel)")
+WORKTREE_DIR="$WORKTREE_BASE/$REPO_NAME/$BRANCH_NAME"
+
+echo "Branch: $BRANCH_NAME"
+echo "Worktree: $WORKTREE_DIR"
+echo ""
+echo "Browser viewable at: http://localhost:6080/vnc.html"
+echo ""
+
+# Prune any stale worktree entries
+git worktree prune
+
+# Handle existing worktree
+if [ -d "$WORKTREE_DIR" ]; then
+    echo "Resuming existing worktree..."
+else
+    mkdir -p "$(dirname "$WORKTREE_DIR")"
+    # Check if branch exists
+    if git show-ref --verify --quiet "refs/heads/$BRANCH_NAME"; then
+        # Branch exists, use it
+        git worktree add "$WORKTREE_DIR" "$BRANCH_NAME"
+    else
+        # Create new branch from HEAD
+        git worktree add "$WORKTREE_DIR" -b "$BRANCH_NAME" HEAD
+    fi
+fi
+
+echo "Starting container..."
+
+# Use a named volume for Claude credentials (persists across runs)
+# Run '/login' once inside the container to authenticate
+# Use tmux to show worktree path as persistent status line below the TUI
+docker run -it --rm \
+    -v claude-credentials:/home/claude/.claude \
+    -v claude-config:/home/claude/.config/claude \
+    -v "$WORKTREE_DIR":/workspace \
+    -p 6080:6080 \
+    -p 5900:5900 \
+    -e WORKTREE_PATH="$WORKTREE_DIR" \
+    claude-sandbox-visual \
+    "tmux new-session -s claude \
+        'tmux set -g status on; \
+         tmux set -g status-position bottom; \
+         tmux set -g status-style \"bg=black,fg=cyan\"; \
+         tmux set -g status-left \"\"; \
+         tmux set -g status-right \"\"; \
+         tmux set -g status-justify left; \
+         tmux set -g window-status-current-format \" 📁 $WORKTREE_DIR | 🌐 http://localhost:6080/vnc.html\"; \
+         tmux set -g window-status-format \"\"; \
+         claude --dangerously-skip-permissions'"
+
+# After container exits, commit changes in the worktree
+cd "$WORKTREE_DIR"
+if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+    git add -A
+    git commit -m "vagent session $BRANCH_NAME"
+    echo ""
+    echo "Changes committed to branch: $BRANCH_NAME"
+    echo "Worktree location: $WORKTREE_DIR"
+    echo ""
+    echo "To review: cd $WORKTREE_DIR"
+    echo "To merge:  git merge $BRANCH_NAME"
+    echo "To clean:  git worktree remove $WORKTREE_DIR"
+else
+    echo "No changes to commit"
+fi

@@ -1,0 +1,125 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y \
+    curl \
+    git \
+    nodejs \
+    npm \
+    sudo \
+    tmux \
+    # Display and VNC
+    xvfb \
+    x11vnc \
+    novnc \
+    websockify \
+    fluxbox \
+    # Firefox and dependencies
+    firefox \
+    libnss3 \
+    libatk1.0-0 \
+    libatk-bridge2.0-0 \
+    libcups2 \
+    libdrm2 \
+    libxkbcommon0 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxfixes3 \
+    libxrandr2 \
+    libgbm1 \
+    libasound2t64 \
+    libpango-1.0-0 \
+    libcairo2 \
+    # Utils
+    dbus-x11 \
+    supervisor \
+    net-tools \
+    procps \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root user (Claude Code blocks --dangerously-skip-permissions as root)
+RUN useradd -m -s /bin/bash claude && \
+    echo "claude ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers
+
+USER claude
+WORKDIR /home/claude
+
+# Install Claude Code
+RUN curl -fsSL https://claude.ai/install.sh | bash
+
+# Install playwright MCP server
+RUN npm install -g @anthropic/claude-code-mcp-server-playwright
+
+ENV PATH="/home/claude/.local/bin:/home/claude/.npm-global/bin:${PATH}"
+
+# Create MCP config for Claude Code with playwright
+RUN mkdir -p /home/claude/.claude && \
+    echo '{\
+  "mcpServers": {\
+    "playwright": {\
+      "command": "npx",\
+      "args": ["-y", "@anthropic/claude-code-mcp-server-playwright"]\
+    }\
+  }\
+}' > /home/claude/.claude/mcp_servers.json
+
+# Create startup script for display services
+USER root
+RUN echo '#!/bin/bash\n\
+# Start virtual display\n\
+Xvfb :99 -screen 0 1920x1080x24 &\n\
+export DISPLAY=:99\n\
+sleep 1\n\
+\n\
+# Start window manager\n\
+fluxbox &\n\
+sleep 1\n\
+\n\
+# Start VNC server\n\
+x11vnc -display :99 -forever -shared -rfbport 5900 -nopw &\n\
+\n\
+# Start noVNC web interface\n\
+websockify --web=/usr/share/novnc/ 6080 localhost:5900 &\n\
+\n\
+echo "Display services started"\n\
+echo "  VNC: localhost:5900"\n\
+echo "  noVNC: http://localhost:6080/vnc.html"\n\
+' > /usr/local/bin/start-display.sh && chmod +x /usr/local/bin/start-display.sh
+
+USER claude
+
+# Entrypoint script that starts display and restores/saves .claude.json
+RUN echo '#!/bin/bash\n\
+AUTH_FILE="/home/claude/.claude.json"\n\
+STORED_AUTH="/home/claude/.claude/.claude.json"\n\
+\n\
+# Restore auth from volume if it exists\n\
+if [ -f "$STORED_AUTH" ]; then\n\
+    cp "$STORED_AUTH" "$AUTH_FILE"\n\
+fi\n\
+\n\
+# Start display services\n\
+sudo /usr/local/bin/start-display.sh\n\
+export DISPLAY=:99\n\
+\n\
+# Give services time to start\n\
+sleep 2\n\
+\n\
+# Run the command\n\
+"$@"\n\
+EXIT_CODE=$?\n\
+\n\
+# Save auth back to volume if it exists\n\
+if [ -f "$AUTH_FILE" ]; then\n\
+    cp "$AUTH_FILE" "$STORED_AUTH"\n\
+fi\n\
+\n\
+exit $EXIT_CODE' > /home/claude/entrypoint.sh && chmod +x /home/claude/entrypoint.sh
+
+WORKDIR /workspace
+
+# Expose VNC and noVNC ports
+EXPOSE 5900 6080
+
+ENTRYPOINT ["/home/claude/entrypoint.sh", "/bin/bash", "-c"]

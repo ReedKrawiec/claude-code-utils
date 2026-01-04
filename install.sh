@@ -22,8 +22,11 @@ if ! docker info &> /dev/null; then
     exit 1
 fi
 
-echo "Building Docker image..."
+echo "Building Docker images..."
+echo "  Building claude-sandbox..."
 docker build -t claude-sandbox "$SCRIPT_DIR"
+echo "  Building claude-sandbox-visual..."
+docker build -f "$SCRIPT_DIR/Dockerfile.visual" -t claude-sandbox-visual "$SCRIPT_DIR"
 echo ""
 
 # Create install directory if needed
@@ -40,6 +43,16 @@ echo "  Installed: sclaude"
 cp "$SCRIPT_DIR/agent" "$INSTALL_DIR/agent"
 chmod +x "$INSTALL_DIR/agent"
 echo "  Installed: agent"
+
+# Install vclaude
+cp "$SCRIPT_DIR/vclaude" "$INSTALL_DIR/vclaude"
+chmod +x "$INSTALL_DIR/vclaude"
+echo "  Installed: vclaude"
+
+# Install vagent
+cp "$SCRIPT_DIR/vagent" "$INSTALL_DIR/vagent"
+chmod +x "$INSTALL_DIR/vagent"
+echo "  Installed: vagent"
 
 echo ""
 
@@ -63,3 +76,5 @@ echo ""
 echo "Usage:"
 echo "  sclaude          - Interactive Claude session (commits to current branch)"
 echo "  agent [name]     - Agent session with isolated worktree"
+echo "  vclaude          - Claude session with Firefox browser + MCP"
+echo "  vagent [name]    - Agent session with Firefox browser + MCP"

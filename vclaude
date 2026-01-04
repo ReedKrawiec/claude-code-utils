@@ -1,0 +1,18 @@
+#!/bin/bash
+set -e
+
+echo "Starting sandboxed Claude Code session with Firefox + MCP"
+echo ""
+echo "Browser viewable at: http://localhost:6080/vnc.html"
+echo ""
+
+# Use a named volume for Claude credentials (persists across runs)
+# Run '/login' once inside the container to authenticate
+docker run -it --rm \
+    -v claude-credentials:/home/claude/.claude \
+    -v claude-config:/home/claude/.config/claude \
+    -v "$PWD":/workspace \
+    -p 6080:6080 \
+    -p 5900:5900 \
+    claude-sandbox-visual \
+    "claude --dangerously-skip-permissions"
