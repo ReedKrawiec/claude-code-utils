@@ -52,23 +52,13 @@ echo "Starting container..."
 
 # Use a named volume for Claude credentials (persists across runs)
 # Run '/login' once inside the container to authenticate
-# Use tmux to show worktree path as persistent status line below the TUI
 docker run -it --rm \
     -v claude-credentials:/home/claude/.claude \
     -v claude-config:/home/claude/.config/claude \
     -v "$WORKTREE_DIR":/workspace \
     -e WORKTREE_PATH="$WORKTREE_DIR" \
     claude-sandbox \
-    "tmux new-session -s claude \
-        'tmux set -g status on; \
-         tmux set -g status-position bottom; \
-         tmux set -g status-style \"bg=black,fg=cyan\"; \
-         tmux set -g status-left \"\"; \
-         tmux set -g status-right \"\"; \
-         tmux set -g status-justify left; \
-         tmux set -g window-status-current-format \" 📁 $WORKTREE_DIR\"; \
-         tmux set -g window-status-format \"\"; \
-         claude --dangerously-skip-permissions'"
+    claude --dangerously-skip-permissions
 
 # After container exits, commit changes in the worktree
 cd "$WORKTREE_DIR"
