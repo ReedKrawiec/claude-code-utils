@@ -34,6 +34,8 @@ sclaude
 | `vclaude` | Claude session with Chrome browser + DevTools MCP |
 | `vagent [name]` | Worktree session with Chrome browser + DevTools MCP |
 
+All commands support `--inherit-env` to pass environment variables to the container.
+
 ### sclaude
 
 Simple sandboxed Claude Code session. Work interactively, and changes are committed to your current branch when you exit.
@@ -136,6 +138,26 @@ INSTALL_DIR=/usr/local/bin ./install.sh
 |----------|---------|-------------|
 | `AGENT_WORKTREE_DIR` | `/tmp/agent-worktrees` | Base directory for agent worktrees |
 | `INSTALL_DIR` | `~/.local/bin` | Installation directory for scripts |
+
+### Passing Environment Variables to Containers
+
+Use `--inherit-env` to pass your current environment variables into the container:
+
+```bash
+# Pass API keys, tokens, etc. to the container
+export OPENAI_API_KEY=sk-...
+export GITHUB_TOKEN=ghp_...
+sclaude --inherit-env
+
+# Works with all commands
+agent --inherit-env fix-bug
+vclaude --inherit-env
+vagent --inherit-env scrape-data
+```
+
+This is useful for passing API keys, tokens, or other configuration that Claude Code or your scripts might need.
+
+Note: Some variables are excluded for safety (PWD, HOME, USER, PATH, SHELL, TERM, HOSTNAME).
 
 ### Volume Mounts
 

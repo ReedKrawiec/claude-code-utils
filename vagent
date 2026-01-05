@@ -1,6 +1,37 @@
 #!/bin/bash
 set -e
 
+# Parse arguments
+INHERIT_ENV=false
+BRANCH_ARG=""
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --inherit-env)
+            INHERIT_ENV=true
+            shift
+            ;;
+        -*)
+            echo "Usage: vagent [--inherit-env] [branch-name]"
+            echo "  --inherit-env  Pass all environment variables to the container"
+            exit 1
+            ;;
+        *)
+            BRANCH_ARG="$1"
+            shift
+            ;;
+    esac
+done
+
+# Build environment flags if --inherit-env is set
+ENV_FLAGS=""
+if [ "$INHERIT_ENV" = true ]; then
+    while IFS='=' read -r name value; do
+        # Skip problematic variables
+        [[ "$name" =~ ^(PWD|HOME|USER|PATH|SHELL|TERM|HOSTNAME|_)$ ]] && continue
+        ENV_FLAGS="$ENV_FLAGS -e $name"
+    done < <(env)
+fi
+
 # Ensure we're in a git repo
 if ! git rev-parse --git-dir > /dev/null 2>&1; then
     echo "Error: not in a git repository"
@@ -15,9 +46,9 @@ if ! git rev-parse HEAD > /dev/null 2>&1; then
 fi
 
 # Use provided branch name or generate from timestamp
-if [ -n "$1" ]; then
+if [ -n "$BRANCH_ARG" ]; then
     # Convert spaces to dashes for valid branch names
-    BRANCH_NAME="vagent/${1// /-}"
+    BRANCH_NAME="vagent/${BRANCH_ARG// /-}"
 else
     BRANCH_NAME="vagent/session-$(date +%Y-%m-%d-%H%M%S)"
 fi
@@ -51,6 +82,7 @@ echo ""
 
 # Start container detached with dynamic port allocation
 CONTAINER_ID=$(docker run -d --rm \
+    -it \
     --shm-size=2g \
     --cap-add=SYS_PTRACE \
     --security-opt seccomp=unconfined \
@@ -58,17 +90,9 @@ CONTAINER_ID=$(docker run -d --rm \
     -v claude-config:/home/claude/.config/claude \
     -v "$WORKTREE_DIR":/workspace \
     -p 0:6080 \
+    $ENV_FLAGS \
     claude-sandbox-visual \
-    tmux new-session -s claude \
-        "tmux set -g status on; \
-         tmux set -g status-position bottom; \
-         tmux set -g status-style 'bg=black,fg=cyan'; \
-         tmux set -g status-left ''; \
-         tmux set -g status-right ''; \
-         tmux set -g status-justify left; \
-         tmux set -g window-status-current-format ' $WORKTREE_DIR '; \
-         tmux set -g window-status-format ''; \
-         claude --dangerously-skip-permissions")
+    "claude --dangerously-skip-permissions")
 
 # Get the dynamically allocated port
 NOVNC_PORT=$(docker port "$CONTAINER_ID" 6080 | cut -d: -f2)

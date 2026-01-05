@@ -1,6 +1,32 @@
 #!/bin/bash
 set -e
 
+# Parse arguments
+INHERIT_ENV=false
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --inherit-env)
+            INHERIT_ENV=true
+            shift
+            ;;
+        *)
+            echo "Usage: vclaude [--inherit-env]"
+            echo "  --inherit-env  Pass all environment variables to the container"
+            exit 1
+            ;;
+    esac
+done
+
+# Build environment flags if --inherit-env is set
+ENV_FLAGS=""
+if [ "$INHERIT_ENV" = true ]; then
+    while IFS='=' read -r name value; do
+        # Skip problematic variables
+        [[ "$name" =~ ^(PWD|HOME|USER|PATH|SHELL|TERM|HOSTNAME|_)$ ]] && continue
+        ENV_FLAGS="$ENV_FLAGS -e $name"
+    done < <(env)
+fi
+
 echo "Starting sandboxed Claude Code session with Chrome + MCP"
 echo ""
 
@@ -15,6 +41,7 @@ CONTAINER_ID=$(docker run -d --rm \
     -v claude-config:/home/claude/.config/claude \
     -v "$PWD":/workspace \
     -p 0:6080 \
+    $ENV_FLAGS \
     claude-sandbox-visual \
     "claude --dangerously-skip-permissions")
 
