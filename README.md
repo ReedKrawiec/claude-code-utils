@@ -1,44 +1,93 @@
-# AgentContainer
+# Vagents
 
-A sandboxed Docker environment for running [Claude Code](https://claude.ai) safely, with utilities for both interactive sessions and autonomous agent-driven workflows.
+Sandboxed Docker environments for running [Claude Code](https://claude.ai/code) safely.
+
+Run Claude Code in isolated containers with automatic git integration, worktree-based branches, and optional browser automation via Chrome DevTools MCP.
 
 ## Features
 
-- **Isolated execution** — Claude Code runs in a Docker container, keeping your host system safe
-- **Git worktree integration** — Agent mode creates isolated branches for each task
-- **Automatic commits** — Changes are committed automatically after sessions
-- **Full Claude Code access** — Settings, history, and plugins are mounted from your host
+- **Sandboxed Execution** - Claude Code runs in Docker containers, keeping your host system safe
+- **Git Worktree Integration** - Agent modes create isolated branches for each task
+- **Automatic Commits** - Changes are committed automatically when sessions end
+- **Credential Persistence** - Login once, credentials persist across container restarts
+- **Browser Automation** - Visual variants include Chrome + DevTools MCP for web scraping and testing
 
 ## Quick Start
 
-### Build the Docker image
-
 ```bash
-docker build -t claude-sandbox .
+# Clone and install
+git clone https://github.com/your-username/vagents.git
+cd vagents
+./install.sh
+
+# Run your first session
+sclaude
+# Type /login to authenticate (only needed once)
 ```
 
-### Interactive mode (`sclaude`)
+## Commands
 
-Run an interactive Claude Code session in the sandbox. Changes commit to your current branch when the session ends.
+| Command | Description |
+|---------|-------------|
+| `sclaude` | Interactive Claude session, commits to current branch |
+| `agent [name]` | Claude session in isolated git worktree |
+| `vclaude` | Claude session with Chrome browser + DevTools MCP |
+| `vagent [name]` | Worktree session with Chrome browser + DevTools MCP |
+
+### sclaude
+
+Simple sandboxed Claude Code session. Work interactively, and changes are committed to your current branch when you exit.
 
 ```bash
+cd my-project
 sclaude
 ```
 
-### Agent mode (`agent`)
+### agent
 
-Run Claude with a specific prompt. Creates an isolated git worktree so you can review changes before merging.
+Creates an isolated git worktree for Claude to work in. Review changes before merging.
 
 ```bash
-agent "Add unit tests for the auth module"
+# Auto-generated branch name
+agent
+# Creates: agent/session-2026-01-05-143022
+
+# Custom branch name
+agent fix-auth-bug
+# Creates: agent/fix-auth-bug
 ```
 
-This will:
-1. Create a new branch: `agent/add-unit-tests-for-the-auth-module`
-2. Set up a worktree at `/tmp/agent-worktrees/<repo>/<branch>`
-3. Run Claude with your prompt
-4. Commit the results
-5. Provide commands to review, merge, or clean up
+After the session:
+```bash
+# Review changes
+git diff main..agent/fix-auth-bug
+
+# Merge if satisfied
+git merge agent/fix-auth-bug
+
+# Or discard
+git worktree remove /tmp/agent-worktrees/myrepo/agent/fix-auth-bug
+git branch -D agent/fix-auth-bug
+```
+
+### vclaude
+
+Like `sclaude`, but with an embedded Chrome browser. Claude can control the browser via Chrome DevTools MCP for web scraping, testing, and automation.
+
+```bash
+vclaude
+# Browser URL displayed on startup: http://localhost:<port>/vnc.html
+```
+
+### vagent
+
+Combines worktree isolation with browser automation. Best for autonomous web tasks.
+
+```bash
+vagent scrape-data
+# Creates: vagent/scrape-data
+# Browser URL displayed on startup
+```
 
 ## Installation
 
@@ -48,48 +97,32 @@ This will:
 - Git
 - Bash shell
 
-### Quick Install
-
-Clone the repository and run the install script:
+### Automated Install
 
 ```bash
-git clone https://github.com/your-username/agent-container.git
-cd agent-container
+git clone https://github.com/your-username/vagents.git
+cd vagents
 ./install.sh
 ```
 
-The install script will:
+This will:
 1. Build the `claude-sandbox` Docker image
-2. Copy `sclaude` and `agent` to `~/.local/bin/`
-3. Make the scripts executable
+2. Build the `claude-sandbox-visual` Docker image (with Chrome)
+3. Install all scripts to `~/.local/bin/`
 
-### Manual Installation
-
-If you prefer to install manually:
+### Manual Install
 
 ```bash
-# Build the Docker image
+# Build images
 docker build -t claude-sandbox .
+docker build -f Dockerfile.visual -t claude-sandbox-visual .
 
-# Copy scripts to your PATH
-cp sclaude agent ~/.local/bin/
-chmod +x ~/.local/bin/sclaude ~/.local/bin/agent
-```
-
-### First Run
-
-On first run, you'll need to authenticate:
-
-```bash
-sclaude
-# Inside the container, type: /login
-# Follow the prompts to authenticate
-# Credentials are saved for future sessions
+# Copy scripts
+cp sclaude agent vclaude vagent ~/.local/bin/
+chmod +x ~/.local/bin/{sclaude,agent,vclaude,vagent}
 ```
 
 ### Custom Install Location
-
-To install to a different directory:
 
 ```bash
 INSTALL_DIR=/usr/local/bin ./install.sh
@@ -97,66 +130,145 @@ INSTALL_DIR=/usr/local/bin ./install.sh
 
 ## Configuration
 
-### Volume Mounts
-
-The container mounts these directories from your host:
-
-| Host | Container | Purpose |
-|------|-----------|---------|
-| `~/.claude` | `/home/claude/.claude` | Settings, history, plugins |
-| `~/.config/claude` | `/home/claude/.config/claude` | Additional config |
-| `~/.claude.json` | `/home/claude/.claude.json` | Auth credentials |
-| Current directory | `/workspace` | Your project files |
-
 ### Environment Variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `AGENT_WORKTREE_DIR` | `/tmp/agent-worktrees` | Base directory for agent worktrees |
+| `INSTALL_DIR` | `~/.local/bin` | Installation directory for scripts |
 
-## Docker Image Details
+### Volume Mounts
 
-The `claude-sandbox` image includes:
+Credentials and settings are persisted using Docker named volumes:
 
-- Ubuntu 24.04 base
+| Volume | Container Path | Purpose |
+|--------|----------------|---------|
+| `claude-credentials` | `/home/claude/.claude` | Settings, history, credentials |
+| `claude-config` | `/home/claude/.config/claude` | Additional configuration |
+
+Your project directory is mounted at `/workspace` inside the container.
+
+## Docker Images
+
+### claude-sandbox
+
+Base image for `sclaude` and `agent`.
+
+- Ubuntu 24.04
 - Node.js and npm
-- git and curl
-- Non-root `claude` user (required for `--dangerously-skip-permissions`)
+- Git, curl, tmux
+- Non-root `claude` user
 - Claude Code CLI pre-installed
+
+```bash
+docker build -t claude-sandbox .
+```
+
+### claude-sandbox-visual
+
+Extended image for `vclaude` and `vagent` with browser support.
+
+Everything in `claude-sandbox` plus:
+- Chrome (or Chromium on ARM64)
+- Xvfb virtual display
+- noVNC for browser viewing via web interface
+- Chrome DevTools MCP server for browser automation
+
+```bash
+docker build -f Dockerfile.visual -t claude-sandbox-visual .
+```
+
+**Ports:**
+- `6080` - noVNC web interface (dynamically mapped)
+- `5900` - VNC (internal, proxied by noVNC)
+- `9222` - Chrome DevTools Protocol (internal, used by MCP)
+
+## Authentication
+
+On first run, authenticate with Claude:
+
+```bash
+sclaude
+# Inside the container:
+/login
+# Follow the prompts
+```
+
+Credentials are stored in the `claude-credentials` Docker volume and persist across container restarts.
 
 ## Workflows
 
 ### Interactive Development
 
-Use `sclaude` when you want to work with Claude interactively on your current branch:
+Use `sclaude` for pair programming with Claude on your current branch:
 
 ```bash
 cd my-project
 sclaude
-# Work with Claude...
-# Changes are committed when you exit
+# Chat with Claude, make changes together
+# Changes auto-commit on exit
 ```
 
 ### Autonomous Tasks
 
-Use `agent` to delegate a specific task to Claude in isolation:
+Use `agent` to delegate tasks. Claude works in isolation, you review before merging:
 
 ```bash
-agent "Refactor the database layer to use connection pooling"
+agent "refactor database layer"
+# Claude works in worktree...
+# Review and merge when ready
+git merge agent/refactor-database-layer
+```
 
-# Review the changes
-git diff main..agent/refactor-the-database-layer-to-use-connection-pooling
+### Web Automation
 
-# Merge if satisfied
-git merge agent/refactor-the-database-layer-to-use-connection-pooling
+Use `vclaude` or `vagent` when tasks involve browser interaction:
 
-# Or discard
-git branch -D agent/refactor-the-database-layer-to-use-connection-pooling
+```bash
+vclaude
+# Open http://localhost:<port>/vnc.html to watch
+# Claude can navigate, click, fill forms, scrape data
 ```
 
 ## Security
 
-Running Claude Code in a Docker container provides isolation from your host system. The container runs as a non-root user (`claude`) and only has access to explicitly mounted directories.
+- Containers run as non-root user (`claude`)
+- Only explicitly mounted directories are accessible
+- Network access is available (required for Claude Code)
+- Visual variants use `--no-sandbox` for Chrome (container isolation provides sandboxing)
+
+## Troubleshooting
+
+### "not in a git repository"
+
+`agent` and `vagent` require a git repository. Initialize one:
+
+```bash
+git init
+git commit --allow-empty -m "Initial commit"
+```
+
+### Browser not loading
+
+Wait a few seconds after startup. Check the URL printed in the terminal.
+
+### Permission denied
+
+Ensure scripts are executable:
+
+```bash
+chmod +x ~/.local/bin/{sclaude,agent,vclaude,vagent}
+```
+
+### Docker not running
+
+Start Docker Desktop or the Docker daemon:
+
+```bash
+# macOS/Windows: Start Docker Desktop
+# Linux:
+sudo systemctl start docker
+```
 
 ## License
 

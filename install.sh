@@ -4,8 +4,8 @@ set -e
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-echo "AgentContainer Installer"
-echo "========================"
+echo "Vagents Installer"
+echo "================="
 echo ""
 
 # Check for Docker
@@ -76,5 +76,5 @@ echo ""
 echo "Usage:"
 echo "  sclaude          - Interactive Claude session (commits to current branch)"
 echo "  agent [name]     - Agent session with isolated worktree"
-echo "  vclaude          - Claude session with Firefox browser + MCP"
-echo "  vagent [name]    - Agent session with Firefox browser + MCP"
+echo "  vclaude          - Claude session with Chrome browser + DevTools MCP"
+echo "  vagent [name]    - Agent session with Chrome browser + DevTools MCP"
