@@ -2,21 +2,21 @@ FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# Install base packages and Chrome dependencies
 RUN apt-get update && apt-get install -y \
     curl \
     git \
-    nodejs \
-    npm \
     sudo \
     tmux \
+    gnupg \
+    ca-certificates \
     # Display and VNC
     xvfb \
     x11vnc \
     novnc \
     websockify \
     fluxbox \
-    # Firefox and dependencies
-    firefox \
+    # Chrome/Chromium dependencies
     libnss3 \
     libatk1.0-0 \
     libatk-bridge2.0-0 \
@@ -31,12 +31,38 @@ RUN apt-get update && apt-get install -y \
     libasound2t64 \
     libpango-1.0-0 \
     libcairo2 \
+    libxshmfence1 \
+    fonts-liberation \
+    libappindicator3-1 \
+    xdg-utils \
     # Utils
     dbus-x11 \
-    supervisor \
     net-tools \
     procps \
     && rm -rf /var/lib/apt/lists/*
+
+# Install Node.js 20+ (required for chrome-devtools-mcp)
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+    apt-get install -y nodejs && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install Chrome (amd64) or Chromium via Playwright (arm64)
+# Note: Ubuntu 24.04 only offers Chromium via snap, which doesn't work in Docker
+# On ARM64, we install Playwright's Chromium but DON'T create a symlink - the entrypoint
+# will use headless_shell directly because regular chrome crashes with crashpad errors
+RUN ARCH=$(dpkg --print-architecture) && \
+    if [ "$ARCH" = "amd64" ]; then \
+        curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg && \
+        echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list && \
+        apt-get update && apt-get install -y google-chrome-stable && \
+        rm -rf /var/lib/apt/lists/*; \
+    else \
+        cd /tmp && npm init -y && npm install playwright && \
+        npx playwright install chromium && \
+        chmod -R 755 /root/.cache/ms-playwright && \
+        chmod 755 /root /root/.cache && \
+        rm -rf /tmp/node_modules /tmp/package.json /tmp/package-lock.json; \
+    fi
 
 # Create non-root user (Claude Code blocks --dangerously-skip-permissions as root)
 RUN useradd -m -s /bin/bash claude && \
@@ -48,78 +74,20 @@ WORKDIR /home/claude
 # Install Claude Code
 RUN curl -fsSL https://claude.ai/install.sh | bash
 
-# Install playwright MCP server
-RUN npm install -g @anthropic/claude-code-mcp-server-playwright
-
 ENV PATH="/home/claude/.local/bin:/home/claude/.npm-global/bin:${PATH}"
 
-# Create MCP config for Claude Code with playwright
-RUN mkdir -p /home/claude/.claude && \
-    echo '{\
-  "mcpServers": {\
-    "playwright": {\
-      "command": "npx",\
-      "args": ["-y", "@anthropic/claude-code-mcp-server-playwright"]\
-    }\
-  }\
-}' > /home/claude/.claude/mcp_servers.json
-
-# Create startup script for display services
-USER root
-RUN echo '#!/bin/bash\n\
-# Start virtual display\n\
-Xvfb :99 -screen 0 1920x1080x24 &\n\
-export DISPLAY=:99\n\
-sleep 1\n\
-\n\
-# Start window manager\n\
-fluxbox &\n\
-sleep 1\n\
-\n\
-# Start VNC server\n\
-x11vnc -display :99 -forever -shared -rfbport 5900 -nopw &\n\
-\n\
-# Start noVNC web interface\n\
-websockify --web=/usr/share/novnc/ 6080 localhost:5900 &\n\
-\n\
-echo "Display services started"\n\
-echo "  VNC: localhost:5900"\n\
-echo "  noVNC: http://localhost:6080/vnc.html"\n\
-' > /usr/local/bin/start-display.sh && chmod +x /usr/local/bin/start-display.sh
+# Create chrome profile directory
+RUN mkdir -p /home/claude/.chrome-profile /home/claude/.claude
 
 USER claude
 
-# Entrypoint script that starts display and restores/saves .claude.json
-RUN echo '#!/bin/bash\n\
-AUTH_FILE="/home/claude/.claude.json"\n\
-STORED_AUTH="/home/claude/.claude/.claude.json"\n\
-\n\
-# Restore auth from volume if it exists\n\
-if [ -f "$STORED_AUTH" ]; then\n\
-    cp "$STORED_AUTH" "$AUTH_FILE"\n\
-fi\n\
-\n\
-# Start display services\n\
-sudo /usr/local/bin/start-display.sh\n\
-export DISPLAY=:99\n\
-\n\
-# Give services time to start\n\
-sleep 2\n\
-\n\
-# Run the command\n\
-"$@"\n\
-EXIT_CODE=$?\n\
-\n\
-# Save auth back to volume if it exists\n\
-if [ -f "$AUTH_FILE" ]; then\n\
-    cp "$AUTH_FILE" "$STORED_AUTH"\n\
-fi\n\
-\n\
-exit $EXIT_CODE' > /home/claude/entrypoint.sh && chmod +x /home/claude/entrypoint.sh
+# Create entrypoint script
+COPY --chown=claude:claude entrypoint-visual.sh /home/claude/entrypoint.sh
+RUN chmod +x /home/claude/entrypoint.sh
 
 WORKDIR /workspace
 
-# Expose VNC and noVNC ports
-EXPOSE 5900 6080
+# Expose VNC, noVNC, and Chrome DevTools ports
+EXPOSE 5900 6080 9222
 
 ENTRYPOINT ["/home/claude/entrypoint.sh", "/bin/bash", "-c"]

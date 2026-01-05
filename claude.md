@@ -5,7 +5,7 @@ Sandboxed Docker environment for running Claude Code safely.
 ## Utilities
 
 ### `sclaude`
-**Location:** `/Users/sprd/.local/bin/sclaude`
+**Location:** `~/.local/bin/sclaude`
 
 Interactive sandboxed Claude Code session. Commits changes to the current branch after session ends.
 
@@ -14,7 +14,7 @@ sclaude
 ```
 
 ### `agent`
-**Location:** `/Users/sprd/.local/bin/agent`
+**Location:** `~/.local/bin/agent`
 
 Interactive Claude Code session using git worktrees for isolation. Creates a new branch and worktree, opens the TUI, then commits results.
 
@@ -40,20 +40,20 @@ agent fix-login  # run again
 - `AGENT_WORKTREE_DIR` - Base directory for worktrees (default: `/tmp/agent-worktrees`)
 
 ### `vclaude`
-**Location:** `/Users/sprd/.local/bin/vclaude`
+**Location:** `~/.local/bin/vclaude`
 
-Interactive sandboxed Claude Code session with embedded Firefox browser and Playwright MCP. Like `sclaude` but with browser automation capabilities.
+Interactive sandboxed Claude Code session with embedded Chrome browser and Chrome DevTools MCP. Like `sclaude` but with browser automation capabilities.
 
 ```bash
 vclaude
 ```
 
-**Browser access:** Open http://localhost:6080/vnc.html to view the Firefox browser.
+**Browser access:** The URL is displayed on startup (ports are dynamically allocated to allow multiple instances).
 
 ### `vagent`
-**Location:** `/Users/sprd/.local/bin/vagent`
+**Location:** `~/.local/bin/vagent`
 
-Interactive Claude Code session with git worktrees, embedded Firefox, and Playwright MCP. Like `agent` but with browser automation capabilities.
+Interactive Claude Code session with git worktrees, embedded Chrome, and Chrome DevTools MCP. Like `agent` but with browser automation capabilities.
 
 ```bash
 vagent [branch-name]
@@ -70,7 +70,7 @@ vagent scrape-data
 # Worktree: /tmp/agent-worktrees/<repo>/vagent/scrape-data
 ```
 
-**Browser access:** Open http://localhost:6080/vnc.html to view the Firefox browser.
+**Browser access:** The URL is displayed on startup (ports are dynamically allocated to allow multiple instances).
 
 ## Docker Images
 
@@ -88,10 +88,10 @@ docker build -t claude-sandbox .
 
 ### claude-sandbox-visual
 Built from `Dockerfile.visual` in this repo. Creates a `claude-sandbox-visual` image with everything in `claude-sandbox` plus:
-- Firefox browser
+- Chrome browser (or Chromium on arm64)
 - Xvfb virtual display
 - noVNC for browser viewing via web interface
-- Playwright MCP server for browser automation
+- Chrome DevTools MCP server for browser automation
 
 **Build:**
 ```bash
@@ -99,8 +99,11 @@ docker build -f Dockerfile.visual -t claude-sandbox-visual .
 ```
 
 **Ports:**
-- `6080` - noVNC web interface (http://localhost:6080/vnc.html)
-- `5900` - VNC direct access
+- `6080` - noVNC web interface (dynamically mapped to host)
+- `5900` - VNC (internal only, proxied by noVNC)
+- `9222` - Chrome DevTools Protocol (internal only, used by MCP)
+
+Note: Only port 6080 is exposed externally. `vclaude` and `vagent` use Docker's dynamic port allocation (`-p 0:6080`) to allow multiple instances. The actual URL is displayed on startup.
 
 ## Volume Mounts
 
@@ -121,6 +124,6 @@ All utilities use Docker named volumes for credential persistence:
 3. Commits changes to the worktree branch on exit
 4. Provides commands to review, merge, or clean up
 
-**vclaude:** Like sclaude but with Firefox browser available. Open http://localhost:6080/vnc.html to watch the browser. Claude can control the browser via Playwright MCP.
+**vclaude:** Like sclaude but with Chrome browser available. The browser URL is displayed on startup. Claude can control the browser via Chrome DevTools MCP.
 
-**vagent:** Like agent but with Firefox browser available. Combines worktree isolation with browser automation capabilities.
+**vagent:** Like agent but with Chrome browser available. Combines worktree isolation with browser automation capabilities.

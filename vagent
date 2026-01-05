@@ -27,12 +27,6 @@ WORKTREE_BASE="${AGENT_WORKTREE_DIR:-/tmp/agent-worktrees}"
 REPO_NAME=$(basename "$(git rev-parse --show-toplevel)")
 WORKTREE_DIR="$WORKTREE_BASE/$REPO_NAME/$BRANCH_NAME"
 
-echo "Branch: $BRANCH_NAME"
-echo "Worktree: $WORKTREE_DIR"
-echo ""
-echo "Browser viewable at: http://localhost:6080/vnc.html"
-echo ""
-
 # Prune any stale worktree entries
 git worktree prune
 
@@ -51,29 +45,45 @@ else
     fi
 fi
 
-echo "Starting container..."
+echo "Branch: $BRANCH_NAME"
+echo "Worktree: $WORKTREE_DIR"
+echo ""
 
-# Use a named volume for Claude credentials (persists across runs)
-# Run '/login' once inside the container to authenticate
-# Use tmux to show worktree path as persistent status line below the TUI
-docker run -it --rm \
+# Start container detached with dynamic port allocation
+CONTAINER_ID=$(docker run -d --rm \
+    --shm-size=2g \
+    --cap-add=SYS_PTRACE \
+    --security-opt seccomp=unconfined \
     -v claude-credentials:/home/claude/.claude \
     -v claude-config:/home/claude/.config/claude \
     -v "$WORKTREE_DIR":/workspace \
-    -p 6080:6080 \
-    -p 5900:5900 \
-    -e WORKTREE_PATH="$WORKTREE_DIR" \
+    -p 0:6080 \
     claude-sandbox-visual \
-    "tmux new-session -s claude \
-        'tmux set -g status on; \
+    tmux new-session -s claude \
+        "tmux set -g status on; \
          tmux set -g status-position bottom; \
-         tmux set -g status-style \"bg=black,fg=cyan\"; \
-         tmux set -g status-left \"\"; \
-         tmux set -g status-right \"\"; \
+         tmux set -g status-style 'bg=black,fg=cyan'; \
+         tmux set -g status-left ''; \
+         tmux set -g status-right ''; \
          tmux set -g status-justify left; \
-         tmux set -g window-status-current-format \" 📁 $WORKTREE_DIR | 🌐 http://localhost:6080/vnc.html\"; \
-         tmux set -g window-status-format \"\"; \
-         claude --dangerously-skip-permissions'"
+         tmux set -g window-status-current-format ' $WORKTREE_DIR '; \
+         tmux set -g window-status-format ''; \
+         claude --dangerously-skip-permissions")
+
+# Get the dynamically allocated port
+NOVNC_PORT=$(docker port "$CONTAINER_ID" 6080 | cut -d: -f2)
+
+echo "Browser viewable at: http://localhost:$NOVNC_PORT/vnc.html"
+echo ""
+
+# Cleanup function to stop container on exit
+cleanup() {
+    docker stop "$CONTAINER_ID" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+# Attach to the container for interactive session
+docker attach "$CONTAINER_ID"
 
 # After container exits, commit changes in the worktree
 cd "$WORKTREE_DIR"

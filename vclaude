@@ -1,18 +1,39 @@
 #!/bin/bash
 set -e
 
-echo "Starting sandboxed Claude Code session with Firefox + MCP"
-echo ""
-echo "Browser viewable at: http://localhost:6080/vnc.html"
+echo "Starting sandboxed Claude Code session with Chrome + MCP"
 echo ""
 
-# Use a named volume for Claude credentials (persists across runs)
-# Run '/login' once inside the container to authenticate
-docker run -it --rm \
+# Start container detached with dynamic port allocation
+# Pass the claude command to keep the container running
+CONTAINER_ID=$(docker run -d --rm \
+    -it \
+    --shm-size=2g \
+    --cap-add=SYS_PTRACE \
+    --security-opt seccomp=unconfined \
     -v claude-credentials:/home/claude/.claude \
     -v claude-config:/home/claude/.config/claude \
     -v "$PWD":/workspace \
-    -p 6080:6080 \
-    -p 5900:5900 \
+    -p 0:6080 \
     claude-sandbox-visual \
-    "claude --dangerously-skip-permissions"
+    "claude --dangerously-skip-permissions")
+
+# Wait briefly for container to start and port to be published
+sleep 1
+
+# Get the dynamically allocated port
+NOVNC_PORT=$(docker port "$CONTAINER_ID" 6080 2>/dev/null | cut -d: -f2)
+
+if [ -n "$NOVNC_PORT" ]; then
+    echo "Browser viewable at: http://localhost:$NOVNC_PORT/vnc.html"
+    echo ""
+fi
+
+# Cleanup function
+cleanup() {
+    docker stop "$CONTAINER_ID" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+# Attach to the container for interactive session
+docker attach "$CONTAINER_ID"
